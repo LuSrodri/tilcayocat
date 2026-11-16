@@ -690,10 +690,24 @@ function play(): void {
 }
 
 // Follows the mouse every frame because the lawn refits itself on resize and while it loads.
+// The pointer is your own cat's paw, hovering over the mouse's head and pressing down (an emoji
+// hand until the lawn can draw the paw).
 function pointHandAt(hole: number): void {
   if (!armedAt) return;
-  const p = lawn.critterPoint(hole);
   const hand = $("startHand");
+  const skin = currentSkin();
+  if (hand.dataset.skin !== skin) {
+    const url = lawn.pawThumbnail(skin);
+    if (url) {
+      const img = document.createElement("img");
+      img.src = url;
+      img.alt = "";
+      hand.replaceChildren(img);
+      hand.dataset.skin = skin;
+      hand.classList.add("is-paw");
+    }
+  }
+  const p = lawn.critterPoint(hole, hand.classList.contains("is-paw") ? 1.0 : 0.3);
   hand.hidden = !p;
   if (p) {
     hand.style.left = `${p.x}px`;

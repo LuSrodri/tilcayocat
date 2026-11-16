@@ -1357,6 +1357,28 @@ export function buildPaw(skin: SkinId = "grey"): THREE.Group {
   return g;
 }
 
+/**
+ * The same paw seen from the palm side, beans out, for the "tap here" pointer: the slapping paw
+ * is a closed mitten that only reads from above, this one is opened up like a paw print.
+ */
+export function buildPawPalm(skin: SkinId = "grey"): THREE.Group {
+  const look = LOOKS[skin];
+  const g = new THREE.Group();
+  const coat = toon(0xffffff, coatTexture(skin), `coat:${skin}`);
+  const cream = toon(look.cream);
+  const bean = toon(look.bean);
+  g.add(part(geo("pawArm", () => new THREE.CapsuleGeometry(0.15, 0.24, 6, 14)), coat, { pos: [0, 0.46, -0.06] }));
+  g.add(part(sphere(0.21), cream, { pos: [0, 0.12, 0], scale: [1.12, 1, 0.62] }));
+  g.add(part(sphere(0.08), bean, { pos: [0, 0.06, 0.1], scale: [1.4, 1, 0.42], outline: false }));
+  for (let i = 0; i < 4; i++) {
+    const x = (i - 1.5) * 0.105;
+    const y = 0.28 - Math.abs(i - 1.5) * 0.045;
+    g.add(part(sphere(0.064), cream, { pos: [x, y, 0.05], scale: [1, 1.05, 0.75] }));
+    g.add(part(sphere(0.034), bean, { pos: [x, y - 0.006, 0.1], scale: [1, 1.15, 0.45], outline: false }));
+  }
+  return g;
+}
+
 // ---- yellow lizard ---------------------------------------------------------------------------
 
 function lizardTexture(): THREE.Texture {
@@ -1608,6 +1630,15 @@ export function catThumb(skin: SkinId, renderer: THREE.WebGLRenderer): string {
     c.head.rotation.set(-0.15, 0.15, 0);
     return c.root;
   }, [0, 1.7, 4.3], [0, 1.05, 0]);
+}
+
+/** A cat's paw coming down from above, tipped so the toe beans show (the "tap here" pointer). */
+export function pawThumb(skin: SkinId, renderer: THREE.WebGLRenderer): string {
+  return portrait(`p${skin}`, renderer, () => {
+    const paw = buildPawPalm(skin);
+    paw.rotation.set(0.12, 0, 0.16);
+    return paw;
+  }, [0, 0.2, 1.25], [0, 0.17, 0]);
 }
 
 export function lizardThumb(renderer: THREE.WebGLRenderer): string {

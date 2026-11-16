@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { loadArt, glowTexture, starTexture, heartTexture, shadowTexture, grassTexture, groundColor } from "./art";
 import {
   toon, buildCat, setCatFace, setLids, setEar, faceLids, faceEars, buildMouse, buildPorcupine, buildPaw, buildCoin, buildSnake, buildLizard, fadeable, disposeClones,
-  fancyThumb, catThumb, lizardThumb, wallTexture, PIT_DEPTH, SNAKE_SEGMENTS, type CatModel, type CatFace
+  fancyThumb, catThumb, lizardThumb, pawThumb, wallTexture, PIT_DEPTH, SNAKE_SEGMENTS, type CatModel, type CatFace
 } from "./models";
 import type { SkinId } from "../shop";
 
@@ -332,6 +332,11 @@ export class Lawn {
     return this.built ? catThumb(skin, this.renderer) : "";
   }
 
+  /** A cat's paw, toe beans out, in that cat's coat (data URL): the tap-here pointer. */
+  pawThumbnail(skin: SkinId): string {
+    return this.built ? pawThumb(skin, this.renderer) : "";
+  }
+
   /** A portrait of the yellow lizard (data URL). */
   lizardThumbnail(): string {
     return this.built ? lizardThumb(this.renderer) : "";
@@ -643,9 +648,9 @@ export class Lawn {
 
   /** Floating label over a hole. */
   /** Where a critter standing in this hole shows on screen, in pixels from the lawn's corner. */
-  critterPoint(hole: number): { x: number; y: number } | null {
+  critterPoint(hole: number, lift = 0.3): { x: number; y: number } | null {
     const h = this.holes[hole];
-    return h ? this.toScreen(h.pos.clone().add(new THREE.Vector3(0, 0.3, 0))) : null;
+    return h ? this.toScreen(h.pos.clone().add(new THREE.Vector3(0, lift, 0))) : null;
   }
 
   pop(hole: number, text: string, kind = ""): void {

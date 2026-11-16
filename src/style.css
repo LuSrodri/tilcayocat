@@ -1018,6 +1018,23 @@ body.game { background: var(--sky-top); }
   30% { translate: 0 14px; scale: .9; }
 }
 @media (prefers-reduced-motion: reduce) { .start-hint__hand { animation: none; } }
+/* the cat's own paw: it hovers over the mouse and pats down on it */
+.start-hint__hand.is-paw { transform: translate(-50%, -88%); transform-origin: 50% 100%; filter: drop-shadow(0 8px 6px rgba(0, 0, 0, .35)); animation: pawTap 1.1s cubic-bezier(.4, 0, .3, 1) infinite; }
+.start-hint__hand.is-paw img {
+  display: block;
+  width: clamp(104px, 28vmin, 168px);
+  height: auto;
+  /* the arm reaches in from above instead of ending in a hard edge */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 4%, #000 34%);
+  mask-image: linear-gradient(to bottom, transparent 4%, #000 34%);
+}
+@keyframes pawTap {
+  0%, 60%, 100% { translate: 0 -6px; scale: 1; rotate: 0deg; }
+  20% { translate: 0 -16px; scale: 1.04; rotate: -4deg; }
+  34% { translate: 0 10px; scale: 1.08 .9; rotate: 0deg; }
+  44% { translate: 0 6px; scale: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .start-hint__hand.is-paw { animation: none; } }
 
 .pop {
   position: absolute;
