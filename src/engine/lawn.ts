@@ -59,6 +59,11 @@ export interface LawnOptions {
   cats: 1 | 2;
   /** Screen space the HUD covers, in CSS pixels; the camera frames the lawn inside the rest. */
   insets: () => Insets;
+  /**
+   * An off-screen lawn that replays a round for a video clip: a fixed resolution and quality, a
+   * drawing buffer that can be copied after the frame, and no frame-rate adaptation.
+   */
+  capture?: { pixelRatio: number; quality: number };
 }
 
 interface Occupant {
@@ -240,11 +245,19 @@ export class Lawn {
   private lastDraw = 0;
   private slowFrames = 0;
   private sampledFrames = 0;
+  // juice: how hot the hunt is (combo level), a camera dolly-in kick on catches and a short
+  // freeze-frame on big hits
+  private heat = 0;
+  private kick = 0;
+  private accentMs = 0;
+  private hitstopUntil = 0;
+  private disposed = false;
+  private readonly resizeObserver: ResizeObserver;
 
   constructor(private readonly opts: LawnOptions) {
     const { container } = opts;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-    this.quality = startQuality();
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: !!opts.capture });
+    this.quality = opts.capture ? opts.capture.quality : startQuality();
     this.applyQuality(false);
     this.renderer.localClippingEnabled = true;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -269,14 +282,45 @@ export class Lawn {
     this.ready = afterFirstPaint()
       .then(loadArt)
       .then(() => this.build());
-    new ResizeObserver(() => this.resize()).observe(container);
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(container);
     this.resize();
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) this.start();
-    });
+    document.addEventListener("visibilitychange", this.onVisible);
   }
 
+  private readonly onVisible = (): void => {
+    if (!document.hidden) this.start();
+  };
+
   // ---- public API --------------------------------------------------------------
+
+  /** The WebGL canvas (a capture lawn's frames are copied from it). */
+  get canvas(): HTMLCanvasElement {
+    return this.renderer.domElement;
+  }
+
+  /** Stop drawing and give the GPU memory back (used by the off-screen clip lawn). */
+  dispose(): void {
+    this.disposed = true;
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.resizeObserver.disconnect();
+    document.removeEventListener("visibilitychange", this.onVisible);
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+    this.renderer.domElement.remove();
+    this.layer.remove();
+  }
+
+  /** 0..3: how hot the hunt is. Catches hit harder and sparkle more as the combo climbs. */
+  setHeat(level: number): void {
+    this.heat = Math.max(0, Math.min(3, level));
+  }
+
+  /** The next paw impact lands with a freeze-frame of `ms` and an extra kick. */
+  accent(ms: number): void {
+    if (!reduceMotion) this.accentMs = Math.max(this.accentMs, ms);
+  }
 
   /** A portrait of a fancy mouse (data URL), rendered once with the lawn's renderer. */
   thumbnail(variant: number): string {
@@ -506,7 +550,7 @@ export class Lawn {
   }
 
   // A ring of air puffs out along the grass where the paw lands.
-  private shockwave(at: THREE.Vector3, color: number): void {
+  private shockwave(at: THREE.Vector3, color: number, reach = 1.1): void {
     const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, depthWrite: false });
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 40).rotateX(-Math.PI / 2), mat);
     ring.position.copy(at).setY(0.03);
@@ -522,7 +566,7 @@ export class Lawn {
           mat.dispose();
           return false;
         }
-        ring.scale.setScalar(1 + easeOut(k) * 1.1);
+        ring.scale.setScalar(1 + easeOut(k) * reach);
         mat.opacity = 0.8 * (1 - k);
         return true;
       }
@@ -648,8 +692,9 @@ export class Lawn {
   }
 
   /** Re-frame the camera, e.g. after the HUD changed size. */
-  refit(): void {
+  refit(snap = false): void {
     this.fitDirty = true;
+    if (snap) this.snapCamera = true;
   }
 
   // ---- grass --------------------------------------------------------------------
@@ -1267,10 +1312,19 @@ uniform vec4 uHits[4];
         this.burst(top, 18, 0x7fffe0, 1.5);
         if (victim) this.flyToCat(victim, cat);
         break;
-      case "catch":
-        this.shakeIt(victim?.kind === "fancy" ? 0.08 : 0.04);
-        if (victim) this.poof(victim, h, victim.kind === "fancy");
+      case "catch": {
+        const fancy = victim?.kind === "fancy";
+        const accent = this.accentMs;
+        this.accentMs = 0;
+        this.shakeIt((fancy ? 0.08 : 0.04) + this.heat * 0.012 + (accent ? 0.05 : 0));
+        if (!reduceMotion) {
+          this.kick = Math.max(this.kick, 0.018 + this.heat * 0.01 + (accent ? 0.035 : 0));
+          if (accent) this.hitstopUntil = performance.now() + accent;
+        }
+        if (this.heat >= 2 || accent) this.shockwave(h.pos, HEAT_COLORS[this.heat]!, 1.6);
+        if (victim) this.poof(victim, h, fancy);
         break;
+      }
     }
   }
 
@@ -1285,8 +1339,11 @@ uniform vec4 uHits[4];
           return true;
         }
         const at = h.pos.clone().add(new THREE.Vector3(0, 0.35, 0.1));
-        this.burst(at, fancy ? 22 : 10, fancy ? 0xffd66b : 0xfff3c4, 1.3);
-        this.emit(at, fancy ? 8 : 4, 0xff8fb1, 1.2, heartTexture(), false, -0.6, 0.22);
+        const heat = this.heat;
+        this.burst(at, (fancy ? 22 : 10) + heat * 5, fancy ? 0xffd66b : HEAT_COLORS[heat]!, 1.3 + heat * 0.15);
+        this.emit(at, (fancy ? 8 : 4) + heat * 2, 0xff8fb1, 1.2, heartTexture(), false, -0.6, 0.22);
+        // a hot streak throws a fountain of glitter straight up
+        if (heat >= 2) this.emit(at, 6 + heat * 3, HEAT_COLORS[heat]!, 2.4, starTexture(), true, 7, 0.2);
         this.dust(h.pos, 5);
         this.disposeOcc(victim);
         return false;
@@ -1459,15 +1516,21 @@ uniform vec4 uHits[4];
   // ---- loop --------------------------------------------------------------------------
 
   private start(): void {
-    if (this.raf) return;
+    if (this.raf || this.disposed) return;
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.frame);
   }
 
   private frame = (now: number): void => {
     this.raf = 0;
+    if (this.disposed) return;
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
+    // freeze-frame: hold the last picture for a beat on a big hit
+    if (now < this.hitstopUntil) {
+      this.raf = requestAnimationFrame(this.frame);
+      return;
+    }
     this.time += dt;
     if (this.mood !== "freeze") this.wtime += dt;
     if (this.built && (!this.calm || now - this.lastDraw > 45)) {
@@ -1475,7 +1538,7 @@ uniform vec4 uHits[4];
       this.lastDraw = now;
       this.update(now, step);
       this.renderer.render(this.scene, this.camera);
-      if (!this.calm) this.watchFrameRate(dt * 1000);
+      if (!this.calm && !this.opts.capture) this.watchFrameRate(dt * 1000);
     }
     this.raf = requestAnimationFrame(this.frame);
   };
@@ -1504,7 +1567,8 @@ uniform vec4 uHits[4];
   private applyQuality(live: boolean): void {
     const q = this.quality;
     const dpr = devicePixelRatio || 1;
-    this.renderer.setPixelRatio(q >= 3 ? Math.min(dpr, 0.85) : q >= 2 ? Math.min(dpr, 1.25) : Math.min(dpr, q >= 1 ? 1.6 : 2));
+    const fixed = this.opts.capture?.pixelRatio;
+    this.renderer.setPixelRatio(fixed ?? (q >= 3 ? Math.min(dpr, 0.85) : q >= 2 ? Math.min(dpr, 1.25) : Math.min(dpr, q >= 1 ? 1.6 : 2)));
     const shadows = q < 2;
     const size = q === 0 && Math.min(screen.width, screen.height) > 700 ? 2048 : 1024;
     this.renderer.shadowMap.enabled = shadows;
@@ -1528,7 +1592,8 @@ uniform vec4 uHits[4];
     this.snapCamera = false;
     this.camTarget.lerp(this.wantTarget, k);
     this.camDist += (this.wantDist - this.camDist) * k;
-    this.placeCamera(this.camTarget, this.camDist);
+    this.kick *= Math.exp(-dt * 9);
+    this.placeCamera(this.camTarget, this.camDist * (1 - this.kick));
     if (this.shake > 0.001) {
       this.camera.position.x += (Math.random() - 0.5) * this.shake;
       this.camera.position.y += (Math.random() - 0.5) * this.shake;
@@ -2143,6 +2208,14 @@ function mulberry(seed: number): () => number {
 }
 
 const QUALITY_KEY = "tilcayo.quality";
+
+/** Catch sparkles by heat: cream, gold, pink, mint. */
+const HEAT_COLORS = [0xfff3c4, 0xffd66b, 0xff8fb1, 0x7fe0c3];
+
+/** The quality level this device settled on (0 best .. 3 lightest). */
+export function deviceQuality(): number {
+  return startQuality();
+}
 
 function yieldToMain(): Promise<void> {
   const sched = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;

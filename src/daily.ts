@@ -83,7 +83,7 @@ export function formatSeconds(ms: number): string {
  * goal (one square per two mice of the day), the round's time, and a link that dares friends to
  * beat the score.
  */
-export function dailyShareText(stats: RoundStats, mice: number): string {
+export function dailyShareText(stats: RoundStats, mice: number, brag = ""): string {
   const { caught, done } = dailyState();
   const filled = Math.floor(caught / 2);
   const squares = "🐭".repeat(filled) + "⬛".repeat(DAILY_GOAL / 2 - filled);
@@ -91,6 +91,7 @@ export function dailyShareText(stats: RoundStats, mice: number): string {
   return (
     `🐱 Cat The Mouse Company · Day #${dailyNumber()}\n` +
     `${rank.emoji} ${mice} ${mice === 1 ? "mouse" : "mice"} · ${rank.name} · ${stats.points.toLocaleString("en-US")} pts\n` +
+    (brag ? `${brag}\n` : "") +
     `${squares}\n` +
     `🎩 ${caught}/${DAILY_GOAL} ${fancyKind(dailyVariant()).name}${done ? " ✅" : ""} · ⏱️ ${formatSeconds(stats.elapsedMs)}\n` +
     `Can your cat beat mine? ${challengeUrl(mice).replace("https://", "")}`

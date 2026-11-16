@@ -1,9 +1,9 @@
 import "./style.css";
 import { Game, CATCH_WINDOW_MS, COMBO_WINDOW_MS, POWER_LABEL, DAILY_GOAL, HOLE_TIMES, FULL_LAWN_MS, GUARD_MS, type RoundStats } from "./game";
-import { Lawn, webgl2Available } from "./engine/lawn";
+import { Lawn, webgl2Available, deviceQuality } from "./engine/lawn";
 import { sfx, music, volume } from "./sound";
 import { SealTracker, mountSeals, collectFancy, checkStreakSeals } from "./seals";
-import { rankFor, touchStreak, currentStreak, challengeTarget, type Rank } from "./rank";
+import { rankFor, touchStreak, currentStreak, challengeTarget, challengeUrl, type Rank } from "./rank";
 import {
   SKINS, LIZARD_PRICE, LIZARD_VALUE, wallet, earnPoints, ownsSkin, currentSkin, equipSkin, buySkin, hasLizard, buyLizard, skinById, onInventory, starterUsed, type SkinId
 } from "./shop";
@@ -13,6 +13,8 @@ import { nextFact } from "./facts";
 import { fancyKind, albumHas, albumSize, FANCY_COUNT } from "./fancy";
 import { guard, isGuarded } from "./guard";
 import { FpsMeter, track } from "./analytics";
+import { TapeRecorder, highlights, clipSupported, clock, type Moment, type Tape } from "./tape";
+import { Tips, type TipId } from "./tips";
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -43,6 +45,7 @@ const comboFill = $("comboFill");
 const today = dailyVariant();
 
 const beat = challengeTarget();
+const canClip = clipSupported();
 let lastStats: RoundStats | null = null;
 let roundRank: Rank = rankFor(0);
 let roundBestBefore = 0;
@@ -55,6 +58,15 @@ let inputCount = 0;
 const fps = new FpsMeter();
 let comboTimer = 0;
 let dailyDoneThisRound = false;
+// streamer moments: the catch window just before each catch, quick catches in a row
+let lastRemaining = CATCH_WINDOW_MS;
+let lastBeat = 0;
+let multiN = 0;
+let lastCatchAt = 0;
+let beatenFriend = false;
+let lastTape: Tape | null = null;
+// how long the end-of-round stamp holds before the results
+const STAMP_MS = reduceMotion ? 300 : 1000;
 
 for (const el of document.querySelectorAll(".dailyNo")) el.textContent = String(dailyNumber());
 
@@ -75,6 +87,26 @@ const lawn = new Lawn({
     const f = field.getBoundingClientRect();
     const t = topbar.getBoundingClientRect();
     return { top: Math.max(0, t.bottom - f.top + 10), bottom: 12, left: 10, right: 10 };
+  }
+});
+// the round goes on tape (for clips), and the tutorial watches what comes out of the holes
+const tapeRec = new TapeRecorder();
+tapeRec.attach(lawn);
+const tips = new Tips(field);
+const CRITTER_TIPS: Partial<Record<string, TipId>> = {
+  porcupine: "porcupine", snake: "snake", fancy: "fancy", lizard: "lizard", auto: "auto", fulltime: "fulltime", freeze: "freeze"
+};
+tapeRec.listen((name, args) => {
+  if (!roundLive) return;
+  const hole = args[0] as number;
+  const at = (): { x: number; y: number } | null => lawn.critterPoint(hole);
+  if (name === "raise") {
+    const tip = CRITTER_TIPS[args[1] as string];
+    if (tip) tips.show(tip, at);
+  } else if (name === "telegraph") {
+    tips.show("hole", at);
+  } else if (name === "slap" && args[2] === "whiff") {
+    tips.show("whiff", at);
   }
 });
 lawn.setCatSkin(1, currentSkin());
@@ -122,34 +154,64 @@ const game = new Game(lawn, {
     scoreEl.classList.remove("is-bump");
     void scoreEl.offsetWidth;
     scoreEl.classList.add("is-bump");
+    tapeRec.score(score);
     if (!score) return;
+    renderBeat(score);
     // a few milestones inside the round: small, unexpected rewards
     const rank = rankFor(score);
-    if (rank.id !== roundRank.id) {
-      roundRank = rank;
-      toast(`${rank.emoji} ${rank.name}!`, "rank");
-      sfx.rankUp();
+    if (beat !== null && !beatenFriend && score > beat) {
+      beatenFriend = true;
+      stamp("FRIEND BEATEN!", "challenge");
+      sfx.beaten();
+      flash("#7fe0c3");
+      lawn.accent(90);
+      tapeRec.moment("challenge", "FRIEND BEATEN!", 130);
+      track("challenge_beaten", { target: beat });
     } else if (!passedBest && roundBestBefore > 0 && score === roundBestBefore + 1) {
       passedBest = true;
-      toast("New best!", "seal");
+      stamp("NEW BEST!", "best");
       sfx.rankUp();
+      lawn.accent(80);
+      tapeRec.moment("best", "NEW BEST!", 110);
+    } else if (rank.id !== roundRank.id) {
+      toast(`${rank.emoji} ${rank.name}!`, "rank");
+      sfx.rankUp();
+      tapeRec.moment("rank", rank.name, 30 + Math.round(rank.min * 0.6));
     }
+    roundRank = rank;
   },
   onCombo(combo) {
     renderCombo(combo);
+    tapeRec.combo(combo);
+    const heat = combo >= 20 ? 3 : combo >= 10 ? 2 : combo >= 5 ? 1 : 0;
+    lawn.setHeat(heat);
+    field.dataset.heat = String(heat);
+    if (combo === 3) tips.show("combo", comboEl);
     const call = COMBO_CALLS[combo] ?? (combo > 30 && combo % 10 === 0 ? `×${combo} LEGENDARY!` : "");
     if (call) {
       toast(call, "combo");
       sfx.combo(Math.floor(combo / 5));
       flash("#ffd66b");
+      lawn.accent(60 + Math.min(combo, 30));
+      tapeRec.moment("combo", `×${combo} COMBO!`, 20 + Math.min(combo, 40) * 2);
     }
   },
   onTimer(remaining) {
+    lastRemaining = remaining;
     const ratio = remaining / CATCH_WINDOW_MS;
     timerFill.style.transform = `scaleX(${ratio})`;
     const zone = ratio > 0.5 ? "ok" : ratio > 0.25 ? "warn" : "danger";
     timerBar.dataset.zone = zone;
     field.dataset.zone = roundLive ? zone : "";
+    tapeRec.timer(ratio);
+    // low on time: the heart races (not while Freeze holds the clock)
+    if (roundLive && zone === "danger" && field.dataset.power !== "freeze") {
+      const now = performance.now();
+      if (now - lastBeat > 200 + ratio * 1400) {
+        lastBeat = now;
+        sfx.heartbeat();
+      }
+    }
   },
   onPower(kind, remaining, total) {
     field.dataset.power = kind ?? "";
@@ -198,27 +260,97 @@ const game = new Game(lawn, {
       const isNew = collectFancy(variant);
       toast(isNew ? "Daily done! New in your album" : "Daily Challenge done!", "seal");
       sfx.record();
+      tapeRec.moment("daily", "DAILY DONE!", 70);
     } else {
       toast(`${fancyKind(variant).name} ${state.caught}/${DAILY_GOAL}`, "fancy");
+      tapeRec.moment("fancy", "FANCY!", 22);
     }
   },
   onEvent(ev) {
     seals.feed(ev);
-    if (ev.type === "eaten" && ev.fancy) toast("The snake got the mouse of the day!", "ouch");
+    if (ev.type === "eaten" && ev.fancy) {
+      toast("The snake got the mouse of the day!", "ouch");
+      tapeRec.moment("fail", "NOOO!", 45);
+    }
+    if (ev.type === "prick" || ev.type === "bite") tapeRec.moment("fail", ev.type === "bite" ? "CHOMP!" : "OUCH!", 18);
+    if (ev.type === "catch") onCatch(!!ev.lizard);
   },
   onGameOver(score, best, isNewBest, stats) {
     roundLive = false;
     field.dataset.zone = "";
+    field.dataset.heat = "";
+    lawn.setHeat(0);
+    tips.hide();
     music.stop();
     lastStats = stats;
     earnPoints(stats.points);
     track("game_end", { mode: "solo", score, points: stats.points, duration_s: Math.round(stats.elapsedMs / 1000), new_best: isNewBest, input_count: inputCount, avg_fps: Math.round(fps.stop()) });
     lawn.shakeIt(0.12);
-    showResults(score, best, isNewBest, stats);
+    // a big stamp closes the round (clips end on it too), then the results
+    stamp(score === 0 ? "TOO SLOW!" : isNewBest ? "NEW RECORD!" : "TIME'S UP!", isNewBest && score > 0 ? "best" : "over");
+    sfx.stamp();
+    lastTape = tapeRec.finish(score, STAMP_MS);
+    window.setTimeout(() => {
+      tapeRec.stop();
+      showResults(score, best, isNewBest, stats);
+    }, STAMP_MS);
   }
 }, { lizard: hasLizard, dailyDone: () => dailyState().done });
 
 // ---- in-round juice -----------------------------------------------------------
+
+// Every catch: the bar glints as it tops up; a catch with the bar nearly empty is a CLUTCH, and
+// three or more catches in a blink are called out. (Auto-catch doesn't count: the cat isn't you.)
+function onCatch(lizard: boolean): void {
+  const now = performance.now();
+  timerBar.classList.remove("is-gain");
+  void timerBar.offsetWidth;
+  timerBar.classList.add("is-gain");
+  if (!tips.has("timer")) tips.show("timer", timerBar);
+  if (lizard) tapeRec.moment("lizard", "LIZARD!", 28);
+  if (field.dataset.power === "auto") return;
+  multiN = now - lastCatchAt <= 650 ? multiN + 1 : 1;
+  lastCatchAt = now;
+  // called at 3, 4 and 5 in a row, then every fifth, so a long flurry doesn't drown in stamps
+  if (multiN >= 3 && (multiN <= 5 || multiN % 5 === 0)) {
+    const call = multiN === 3 ? "TRIPLE!" : multiN === 4 ? "QUADRA!" : multiN === 5 ? "MEGA PAWS!" : `×${multiN} FLURRY!`;
+    stamp(call, "multi");
+    sfx.multi(multiN);
+    lawn.accent(70);
+    tapeRec.moment("multi", call, 40 + Math.min(multiN, 6) * 10);
+  }
+  if (lastRemaining < 900) {
+    stamp("CLUTCH!", "clutch");
+    sfx.clutch();
+    flash("#ff6b6b");
+    lawn.accent(100);
+    tapeRec.moment("clutch", "CLUTCH!", 75 + Math.round((900 - lastRemaining) / 20));
+  }
+}
+
+// The friend's score from a challenge link stays on screen until you pass it.
+function renderBeat(score: number): void {
+  if (beat === null) return;
+  const el = $("hudBeat");
+  el.hidden = false;
+  el.classList.toggle("is-beaten", score > beat);
+  $("hudBeatNum").textContent = score > beat ? "✓" : String(beat);
+}
+
+const stampEl = $("stamp");
+let stampTimer = 0;
+/** A big centred word slammed onto the lawn: CLUTCH!, TRIPLE!, TIME'S UP! */
+function stamp(text: string, kind: string): void {
+  tapeRec.stamp(text, kind);
+  stampEl.textContent = text;
+  stampEl.dataset.kind = kind;
+  stampEl.hidden = false;
+  stampEl.classList.remove("is-on");
+  void stampEl.offsetWidth;
+  stampEl.classList.add("is-on");
+  window.clearTimeout(stampTimer);
+  stampTimer = window.setTimeout(() => (stampEl.hidden = true), 1300);
+}
 
 function renderHudDaily(count: number): void {
   hudDaily.hidden = count === 0;
@@ -256,6 +388,7 @@ function flash(color: string): void {
 }
 
 function toast(text: string, kind: string): void {
+  tapeRec.toast(text, kind);
   const el = $("toast");
   el.textContent = text;
   el.dataset.kind = kind;
@@ -473,13 +606,20 @@ function showResults(score: number, best: number, isNewBest: boolean, stats: Rou
   chip.style.setProperty("--r1", rank.tint[0]);
   chip.style.setProperty("--r2", rank.tint[1]);
   $("resultPoints").textContent = `+${stats.points.toLocaleString("en-US")} pts · best ${best}`;
+  // the round's best moment, ready to be cut into a clip (a fun fact otherwise)
+  const top = lastTape && canClip ? highlights(lastTape, 1)[0] : undefined;
+  const momentBtn = $("resultMoment");
+  momentBtn.hidden = !top || top.kind === "final";
+  $("factText").hidden = !momentBtn.hidden;
   $("factText").textContent = nextFact().text;
+  if (top && lastTape) $("resultMomentText").textContent = `${top.title} at ${clock(top.t - lastTape.liveFrom)}`;
   renderWallet();
   renderDaily();
   renderNudge();
 
   playBtn.textContent = "Play again";
   shareBtn.hidden = false;
+  shareBtn.textContent = canClip ? "Share clip" : "Share";
   showOverlay();
   if (isNewBest || wonChallenge || dailyDone) {
     confetti();
@@ -541,6 +681,8 @@ function play(): void {
   hideOverlay();
   closeSheet();
   if (lastStats && !armedAt) track("restart", { mode: "solo" });
+  tips.hide();
+  tapeRec.start(currentSkin());
   const mouseHole = game.prepare();
   if (!armedAt) requestAnimationFrame(() => pointHandAt(mouseHole));
   armedAt = performance.now();
@@ -570,11 +712,17 @@ function beginRound(): void {
   roundBestBefore = game.bestScore;
   passedBest = false;
   dailyDoneThisRound = false;
+  beatenFriend = false;
+  multiN = 0;
+  lastCatchAt = 0;
+  lastRemaining = CATCH_WINDOW_MS;
+  renderBeat(0);
   track("game_start", { mode: "solo", skin: currentSkin() });
   const today0 = dailyState();
   renderHudDaily(today0.done ? 0 : today0.caught);
   const streak = touchStreak();
   music.start();
+  tapeRec.begin();
   roundLive = true;
   game.start();
   if (streak.grew) setTimeout(() => toast(`🔥 ${streak.days}-day streak!`, "seal"), GUARD_MS + 200);
@@ -612,11 +760,18 @@ const copyBtn = $<HTMLButtonElement>("copyBtn");
 const nativeBtn = $<HTMLButtonElement>("shareNativeBtn");
 nativeBtn.hidden = !("share" in navigator);
 
-function shareText(): string {
-  return lastStats ? dailyShareText(lastStats, lastStats.score) : "";
+// one brag line from the round's moments: "🔥 CLUTCH! · TRIPLE! · ×15 COMBO!"
+function bragLine(): string {
+  if (!lastTape) return "";
+  const titles = [...new Set(highlights(lastTape, 3).filter((m) => m.kind !== "final" && m.kind !== "fail").map((m) => m.title))];
+  return titles.length ? `🔥 ${titles.join(" · ")}` : "";
 }
 
-shareBtn.addEventListener("click", () => {
+function shareText(): string {
+  return lastStats ? dailyShareText(lastStats, lastStats.score, bragLine()) : "";
+}
+
+function openShare(moment?: Moment): void {
   if (!lastStats) return;
   sfx.unlock();
   const text = shareText();
@@ -624,11 +779,153 @@ shareBtn.addEventListener("click", () => {
   $<HTMLAnchorElement>("postXBtn").href = `https://x.com/intent/post?text=${encodeURIComponent(text)}`;
   sheet.hidden = false;
   guard(sheetCard);
+  if (canClip && lastTape) {
+    renderMoments(lastTape, moment);
+    const pick = moment ?? highlights(lastTape, 3)[0];
+    if (pick && !(clipDone && clipDone.tape === lastTape && sameMoment(clipDone.moment, pick))) void cutClip(lastTape, pick);
+  }
+}
+shareBtn.addEventListener("click", () => openShare());
+$("resultMoment").addEventListener("click", () => {
+  if (lastTape) openShare(highlights(lastTape, 1)[0]);
 });
 
 function closeSheet(): void {
   sheet.hidden = true;
+  clipAbort?.abort();
+  clipVideo.pause();
 }
+
+// ---- the cuts factory: vertical video clips of the round's best moments ----------------
+
+const clipBox = $("clipBox");
+const clipCanvas = $<HTMLCanvasElement>("clipCanvas");
+const clipVideo = $<HTMLVideoElement>("clipVideo");
+const clipStatus = $("clipStatus");
+const clipProgress = $("clipProgress");
+const clipShareBtn = $<HTMLButtonElement>("clipShare");
+const clipSaveBtn = $<HTMLButtonElement>("clipSave");
+let clipAbort: AbortController | null = null;
+let clipDone: { tape: Tape; moment: Moment; file: File; url: string } | null = null;
+clipBox.hidden = !canClip;
+
+const MOMENT_ICONS: Record<string, string> = {
+  clutch: "⏱️", multi: "🐾", combo: "🔥", fancy: "🎩", lizard: "🦎", best: "🏆", daily: "🎩", challenge: "😼", rank: "⚡", fail: "😬", final: "🐭"
+};
+
+function sameMoment(a: Moment, b: Moment): boolean {
+  return a.t === b.t && a.kind === b.kind;
+}
+
+function renderMoments(tape: Tape, current?: Moment): void {
+  const list = highlights(tape, 3);
+  const sel = current ?? clipDone?.moment ?? list[0];
+  $("clipMoments").replaceChildren(
+    ...list.map((m) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "clip__moment";
+      b.classList.toggle("is-sel", !!sel && sameMoment(m, sel));
+      b.textContent = `${MOMENT_ICONS[m.kind] ?? "🎬"} ${m.kind === "final" ? "Last seconds" : m.title} · ${clock(m.t - tape.liveFrom)}`;
+      b.addEventListener("click", () => {
+        if (isGuarded()) return;
+        renderMoments(tape, m);
+        void cutClip(tape, m);
+      });
+      return b;
+    })
+  );
+}
+
+async function cutClip(tape: Tape, moment: Moment): Promise<void> {
+  clipAbort?.abort();
+  const ac = new AbortController();
+  clipAbort = ac;
+  if (clipDone) URL.revokeObjectURL(clipDone.url);
+  clipDone = null;
+  clipVideo.pause();
+  clipVideo.removeAttribute("src");
+  clipVideo.hidden = true;
+  clipCanvas.hidden = false;
+  clipStatus.hidden = false;
+  $("clipStatusText").textContent = "Cutting your clip…";
+  clipProgress.style.transform = "scaleX(0)";
+  clipShareBtn.disabled = clipSaveBtn.disabled = true;
+  try {
+    const { makeClip } = await import("./clips");
+    if (ac.signal.aborted) return;
+    const score = tape.finalScore;
+    const clip = await makeClip({
+      tape,
+      moment,
+      canvas: clipCanvas,
+      quality: deviceQuality(),
+      rank: `${rankFor(score).emoji} ${rankFor(score).name}`,
+      challengeUrl: challengeUrl(score),
+      catImage: lawn.catThumbnail(tape.skin as SkinId),
+      signal: ac.signal,
+      onProgress: (p) => {
+        clipProgress.style.transform = `scaleX(${p})`;
+        if (p > 0.02) clipStatus.hidden = true;
+      }
+    });
+    if (ac.signal.aborted) return;
+    const file = new File([clip.blob], `catthemouse-${score}-mice-${moment.kind}.${clip.ext}`, { type: clip.blob.type });
+    const url = URL.createObjectURL(clip.blob);
+    clipDone = { tape, moment, file, url };
+    clipVideo.src = url;
+    clipVideo.hidden = false;
+    clipCanvas.hidden = true;
+    clipStatus.hidden = true;
+    void clipVideo.play().catch(() => undefined);
+    clipShareBtn.disabled = clipSaveBtn.disabled = false;
+    clipShareBtn.textContent = canShareFiles(file) ? "Share clip" : "Save clip";
+    track("clip_made", { moment: moment.kind, format: clip.ext, duration_ms: Math.round(clip.ms) });
+  } catch (err) {
+    if (ac.signal.aborted) return;
+    clipStatus.hidden = false;
+    $("clipStatusText").textContent = err instanceof Error && err.message ? err.message : "Couldn't make the clip";
+    console.warn("clip failed", err);
+  }
+}
+
+function canShareFiles(file: File): boolean {
+  try {
+    return typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
+  } catch {
+    return false;
+  }
+}
+
+function saveClip(file: File, url: string): void {
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = file.name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  track("clip_shared", { via: "download" });
+}
+
+clipShareBtn.addEventListener("click", async () => {
+  if (!clipDone) return;
+  const { file, url } = clipDone;
+  if (!canShareFiles(file)) return saveClip(file, url);
+  try {
+    await navigator.share({ files: [file], text: `Can your cat beat mine? ${challengeUrl(clipDone.tape.finalScore)}` });
+    track("clip_shared", { via: "native" });
+  } catch {
+    /* cancelled */
+  }
+});
+clipSaveBtn.addEventListener("click", () => {
+  if (clipDone) saveClip(clipDone.file, clipDone.url);
+});
+// tap the clip to hear it
+clipVideo.addEventListener("click", () => {
+  clipVideo.muted = !clipVideo.muted;
+  void clipVideo.play().catch(() => undefined);
+});
 $("sheetClose").addEventListener("click", () => {
   closeSheet();
   guard(overlayCard);

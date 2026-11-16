@@ -3,15 +3,21 @@
 const MUTE_KEY = "tilcayo.muted";
 
 let ctx: AudioContext | null = null;
+// everything plays into `bus`; `master` (the mute switch) takes it to the speakers, and a video
+// clip being recorded taps `bus` directly, so clips have sound even when the game is muted
+let bus: GainNode | null = null;
 let master: GainNode | null = null;
+let tap: MediaStreamAudioDestinationNode | null = null;
 let muted = readMuted();
 
 function context(): AudioContext | null {
   if (typeof window === "undefined" || !("AudioContext" in window)) return null;
   if (!ctx) {
     ctx = new AudioContext();
+    bus = ctx.createGain();
     master = ctx.createGain();
     master.gain.value = muted ? 0 : 1;
+    bus.connect(master);
     master.connect(ctx.destination);
   }
   if (ctx.state === "suspended") void ctx.resume();
@@ -19,7 +25,23 @@ function context(): AudioContext | null {
 }
 
 function out(): AudioNode {
-  return master ?? (context() as AudioContext).destination;
+  return bus ?? (context() as AudioContext).destination;
+}
+
+/** A live stream of the game's sound for recording a clip (null without Web Audio). */
+export function audioTap(): MediaStream | null {
+  const ac = context();
+  if (!ac || !bus || !("createMediaStreamDestination" in ac)) return null;
+  if (!tap) {
+    tap = ac.createMediaStreamDestination();
+    bus.connect(tap);
+  }
+  return tap.stream;
+}
+
+export function releaseAudioTap(): void {
+  if (tap && bus) bus.disconnect(tap);
+  tap = null;
 }
 
 function tone(freq: number, duration: number, type: OscillatorType, gain = 0.15, slideTo?: number, at?: number): void {
@@ -140,6 +162,36 @@ export const sfx = {
   over(): void {
     tone(440, 0.25, "triangle", 0.12, 220);
     setTimeout(() => tone(330, 0.4, "triangle", 0.12, 110), 200);
+  },
+  // low on time: a soft lub-dub that speeds the pulse up
+  heartbeat(): void {
+    tone(78, 0.11, "sine", 0.22, 52);
+    setTimeout(() => tone(70, 0.13, "sine", 0.16, 46), 150);
+  },
+  // a catch with the bar nearly empty: a rising swoosh and a bright chord
+  clutch(): void {
+    tone(300, 0.22, "sawtooth", 0.05, 1500);
+    setTimeout(() => {
+      [1047, 1319, 1568, 2093].forEach((f) => tone(f, 0.4, "triangle", 0.05));
+    }, 160);
+  },
+  // several mice in a blink: one ping per mouse, each higher
+  multi(n: number): void {
+    for (let i = 0; i < Math.min(n, 6); i++) setTimeout(() => tone(988 * Math.pow(2, i / 6), 0.1, "square", 0.05, 1976 * Math.pow(2, i / 6)), i * 45);
+  },
+  // the big stamp at the end of a round
+  stamp(): void {
+    tone(110, 0.3, "sine", 0.3, 40);
+    tone(220, 0.08, "square", 0.06, 90);
+  },
+  // a gentle two-note chime for tips
+  tip(): void {
+    tone(1319, 0.12, "sine", 0.05);
+    setTimeout(() => tone(1760, 0.18, "sine", 0.05), 90);
+  },
+  // the friend's score falls
+  beaten(): void {
+    [659, 784, 988, 1319, 1568].forEach((f, i) => setTimeout(() => tone(f, 0.2, i % 2 ? "triangle" : "square", 0.06), i * 80));
   }
 };
 

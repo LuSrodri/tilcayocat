@@ -263,6 +263,7 @@
       <div class="hud__timer" role="timer" aria-label="Time left to catch the next mouse">
         <div id="timerBar" class="timer"><div id="timerFill" class="timer__fill"></div></div>
       </div>
+      <div id="hudBeat" class="hud__beat" hidden title="Your friend's score: beat it"><span aria-hidden="true">🎯</span><b id="hudBeatNum">0</b></div>
       <div id="hudDaily" class="hud__daily" hidden><img id="hudDailyImg" alt="" width="22" height="22"><b id="hudDailyNum">0</b>/20</div>
       <div id="powerBadge" class="power-badge" data-kind="" hidden aria-live="polite">
         <span id="powerRing" class="power-badge__ring" style="--p:1"><span class="power-badge__icon"></span></span>
@@ -288,6 +289,8 @@
     <section id="field" class="field" aria-label="Lawn with mouse holes">
       <div id="toast" class="toast" data-kind="" aria-hidden="true"></div>
       <div id="combo" class="combo" data-level="0" aria-hidden="true"><span class="combo__num"><small>×</small><span id="comboNum">0</span></span><span class="combo__label">combo</span><span class="combo__bar"><span id="comboFill"></span></span></div>
+      <div id="stamp" class="stamp" data-kind="" hidden aria-hidden="true"></div>
+      <div class="watermark" aria-hidden="true">catthemouse.co</div>
       <div id="startHint" class="start-hint" hidden><span id="startHand" class="start-hint__hand" aria-hidden="true">👆</span><span class="start-hint__text">Catch the mouse!</span></div>
       <div class="vignette" aria-hidden="true"></div>
       <div class="frost" aria-hidden="true"></div>
@@ -310,6 +313,7 @@
             <div class="result__score"><span id="resultNum" class="result__num">0</span><span id="resultUnit" class="result__unit">mice</span></div>
             <p class="result__line"><span id="rankChip" class="rank-chip"></span><span id="resultPoints"></span></p>
             <p id="factText" class="fact"></p>
+            <button id="resultMoment" class="moment" type="button" hidden><span class="moment__icon" aria-hidden="true">🎬</span><span class="moment__body"><small>Best moment</small><b id="resultMomentText"></b></span><span class="moment__cta">Make a clip</span></button>
             <p id="nudge" class="nudge" hidden><span id="nudgeText"></span> <button id="nudgeShop" class="nudge__btn" type="button">Get points</button><button id="nudgeSignIn" class="nudge__link" type="button" hidden>Sign in to keep them</button></p>
           </section>
 
@@ -397,6 +401,19 @@
       <div class="sheet__card">
         <button id="sheetClose" class="sheet__close" type="button" aria-label="Close">×</button>
         <h2 id="sheetTitle" class="sheet__title">Share your hunt</h2>
+        <div id="clipBox" class="clip" hidden>
+          <div class="clip__stage">
+            <canvas id="clipCanvas" class="clip__media" width="720" height="1280" aria-label="Your clip, being made"></canvas>
+            <video id="clipVideo" class="clip__media" playsinline loop muted autoplay hidden aria-label="Your clip (tap for sound)"></video>
+            <div id="clipStatus" class="clip__status"><span class="spinner"></span><span id="clipStatusText">Cutting your clip…</span></div>
+            <div class="clip__progress" aria-hidden="true"><i id="clipProgress"></i></div>
+          </div>
+          <div id="clipMoments" class="clip__moments" role="group" aria-label="Pick a moment"></div>
+          <div class="clip__actions">
+            <button id="clipShare" class="btn btn--share" type="button" disabled>Share clip</button>
+            <button id="clipSave" class="btn" type="button" disabled>Save video</button>
+          </div>
+        </div>
         <pre id="shareText" class="sheet__text"></pre>
         <div class="sheet__actions">
           <button id="copyBtn" class="btn btn--primary" type="button">Copy</button>

@@ -1542,3 +1542,174 @@ body.game { background: var(--sky-top); }
 .auth__member p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--ink-soft); }
 .auth__member b { color: var(--ink); word-break: break-all; }
 .is-guarded .auth .input, .is-guarded .auth__links button { pointer-events: none; }
+
+/* ============================================================ JUICE · STREAM MOMENTS · CLIPS · TIPS */
+/* the hunt heats up with the combo: the score bumps harder and catch pops grow */
+body:has(.field[data-heat="1"]) .hud__score.is-bump { animation-name: bumpHot; }
+body:has(.field[data-heat="2"]) .hud__score.is-bump, body:has(.field[data-heat="3"]) .hud__score.is-bump { animation-name: bumpHotter; }
+@keyframes bumpHot { 0% { scale: 1; } 40% { scale: 1.45; color: #fff; } 100% { scale: 1; } }
+@keyframes bumpHotter { 0% { scale: 1; rotate: 0deg; } 35% { scale: 1.6; rotate: -6deg; color: #fff; text-shadow: 0 0 18px var(--magenta); } 100% { scale: 1; rotate: 0deg; } }
+.field[data-heat="1"] .pop[data-kind="catch"] { font-size: clamp(18px, 5vmin, 31px); color: #ffe7a0; }
+.field[data-heat="2"] .pop[data-kind="catch"] { font-size: clamp(20px, 5.6vmin, 34px); color: #ffd0e2; text-shadow: 0 0 12px var(--magenta), 0 2px 0 #7a1f48; }
+.field[data-heat="3"] .pop[data-kind="catch"] { font-size: clamp(22px, 6.2vmin, 38px); color: #d6fff4; text-shadow: 0 0 14px var(--teal), 0 2px 0 #0d5a50; }
+
+/* the catch window tops up: a quick glint on the bar */
+.timer.is-gain .timer__fill { animation: gain .35s ease-out; }
+@keyframes gain { 0% { filter: brightness(2.2) saturate(.6); } 100% { filter: none; } }
+
+/* your friend's score from a challenge link */
+.hud__beat { display: flex; align-items: center; gap: 3px; padding: 2px 8px 2px 6px; border-radius: 999px; background: rgba(255, 143, 177, .16); box-shadow: inset 0 0 0 1px rgba(255, 143, 177, .45); font-size: 12px; }
+.hud__beat[hidden] { display: none; }
+.hud__beat b { font: 700 14px var(--font-display); color: var(--magenta); font-variant-numeric: tabular-nums; }
+.hud__beat.is-beaten { background: rgba(127, 224, 195, .2); box-shadow: inset 0 0 0 1px rgba(127, 224, 195, .6); animation: rise .35s cubic-bezier(.2, 1.3, .4, 1); }
+.hud__beat.is-beaten b { color: var(--teal); }
+
+/* stamps: CLUTCH!, TRIPLE!, TIME'S UP! slammed onto the lawn */
+.stamp {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  z-index: 8;
+  translate: -50% -50%;
+  rotate: -7deg;
+  font: 700 clamp(40px, 13vmin, 92px)/1 var(--font-display);
+  letter-spacing: .01em;
+  color: #fff6c9;
+  -webkit-text-stroke: clamp(4px, 1.1vmin, 8px) #2a1030;
+  paint-order: stroke fill;
+  text-shadow: 0 0 34px var(--sc, var(--accent)), 0 8px 0 rgba(0, 0, 0, .25);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+}
+.stamp[hidden] { display: none; }
+.stamp.is-on { animation: stamp 1.3s cubic-bezier(.2, 1.4, .4, 1) forwards; }
+.stamp[data-kind="clutch"] { --sc: #ff5a5a; }
+.stamp[data-kind="multi"] { --sc: var(--magenta); color: #fff; }
+.stamp[data-kind="challenge"] { --sc: var(--teal); color: #fff; }
+.stamp[data-kind="best"] { --sc: var(--gold); }
+@keyframes stamp {
+  0% { opacity: 0; scale: 2.3; }
+  14% { opacity: 1; scale: .94; }
+  22% { scale: 1.04; }
+  30% { scale: 1; }
+  82% { opacity: 1; scale: 1.02; }
+  100% { opacity: 0; scale: 1.1; }
+}
+@media (prefers-reduced-motion: reduce) { .stamp.is-on { animation: none; opacity: 1; } }
+
+/* the site, quietly, on every screen recording and stream */
+.watermark {
+  position: absolute;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: max(8px, env(safe-area-inset-bottom));
+  z-index: 5;
+  font: 700 12px var(--font-display);
+  letter-spacing: .04em;
+  color: rgba(255, 246, 234, .5);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .5);
+  pointer-events: none;
+  transition: opacity .3s ease;
+}
+body:has(.overlay:not([hidden])) .watermark { opacity: 0; }
+
+/* just-in-time tutorial bubbles */
+.tip {
+  position: absolute;
+  z-index: 9;
+  width: max-content;
+  max-width: min(78vw, 280px);
+  translate: -50% -100%;
+  padding: 8px 13px;
+  border-radius: 14px;
+  background: #fff6ea;
+  color: #2a1030;
+  font: 600 13.5px/1.3 var(--font);
+  text-align: center;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .4);
+  pointer-events: none;
+}
+.tip[hidden] { display: none; }
+.tip::after {
+  content: "";
+  position: absolute;
+  left: calc(50% + var(--arrow, 0px));
+  bottom: -6px;
+  width: 12px;
+  height: 12px;
+  translate: -50% 0;
+  rotate: 45deg;
+  background: inherit;
+  border-radius: 2px;
+}
+.tip.is-below { translate: -50% 0; }
+.tip.is-below::after { bottom: auto; top: -6px; }
+.tip.is-on { animation: tipIn 2.6s ease forwards; }
+@keyframes tipIn {
+  0% { opacity: 0; scale: .7; }
+  8% { opacity: 1; scale: 1.05; }
+  14% { scale: 1; }
+  88% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.tip[data-id="porcupine"], .tip[data-id="snake"] { background: #ffe0d6; }
+.tip[data-id="fancy"], .tip[data-id="lizard"] { background: #fff1b8; }
+@media (min-width: 1024px) and (min-height: 600px) { .tip { font-size: 15px; max-width: 320px; } }
+
+/* results: the round's best moment, one tap from a clip */
+.moment {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+  padding: 8px 10px 8px 12px;
+  border: 0;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(255, 95, 184, .22), rgba(76, 107, 255, .18));
+  box-shadow: inset 0 0 0 1px rgba(255, 143, 177, .45);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.moment[hidden] { display: none; }
+.moment:active { transform: translateY(2px); }
+.moment__icon { font-size: 22px; }
+.moment__body { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.2; }
+.moment__body small { font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-soft); }
+.moment__body b { font: 700 15px var(--font-display); color: var(--gold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.moment__cta { flex: none; padding: 6px 11px; border-radius: 999px; background: linear-gradient(135deg, #ff5fb8, #a348ff); color: #fff; font: 700 12px var(--font-display); white-space: nowrap; }
+.is-guarded .moment { pointer-events: none; }
+
+/* the cuts factory in the share sheet */
+.clip { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.clip[hidden] { display: none; }
+.clip__stage {
+  position: relative;
+  aspect-ratio: 9 / 16;
+  height: min(46dvh, 440px);
+  margin: 0 auto;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #1a1024;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .5);
+}
+.clip__media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.clip__media[hidden] { display: none; }
+video.clip__media { cursor: pointer; }
+.clip__status { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px; color: var(--ink-soft); font-size: 13px; font-weight: 600; text-align: center; }
+.clip__status[hidden] { display: none; }
+.clip__status .spinner { width: 26px; height: 26px; margin: 0; }
+.clip__progress { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255, 255, 255, .12); }
+.clip__progress i { display: block; height: 100%; background: linear-gradient(90deg, var(--magenta), var(--gold)); transform: scaleX(0); transform-origin: left; }
+.clip__moments { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.clip__moments:empty { display: none; }
+.clip__moment { appearance: none; padding: 6px 10px; border: 0; border-radius: 999px; background: var(--paper-2); color: var(--ink); font: 600 12px var(--font); cursor: pointer; box-shadow: inset 0 0 0 1px var(--line); }
+.clip__moment.is-sel { background: rgba(255, 214, 107, .2); box-shadow: inset 0 0 0 1px var(--gold); color: var(--gold); }
+.clip__actions { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; }
+.clip__actions .btn { padding: 12px 10px; font-size: 14px; min-height: 46px; }
+.clip__actions .btn:disabled { opacity: .5; animation: none; cursor: progress; }
+.is-guarded .clip__moment, .is-guarded .clip__actions .btn { pointer-events: none; }
+.clip:not([hidden]) ~ .sheet__text { margin-top: 0; }
