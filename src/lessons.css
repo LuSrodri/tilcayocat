@@ -1,0 +1,511 @@
+/* ============================================================ LESSONS
+   The tutorial: the round stops, the lawn dims around the new thing and your cat explains it in a
+   speech bubble, with a DO and a DON'T, each a tiny looping example made of the real critters. */
+.lesson {
+  --card: #fff6ea;
+  --card-ink: #2a1030;
+  --do: #2f9e5b;
+  --dont: #e0464c;
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  font-family: var(--font);
+  color: var(--card-ink);
+  touch-action: none;
+}
+.lesson[hidden] { display: none; }
+.lesson:not(.is-modal) { pointer-events: none; }
+.lesson__dim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(calc(var(--srx, 60px) * 1.42) calc(var(--sry, 60px) * 1.42) at var(--sx, 50%) var(--sy, 50%), transparent 70%, rgba(14, 6, 22, .64) 100%);
+  opacity: 0;
+  transition: opacity .25s ease;
+}
+.lesson.is-in .lesson__dim { opacity: 1; }
+.lesson:not(.is-modal) .lesson__dim { background: radial-gradient(calc(var(--srx, 60px) * 2.4) calc(var(--sry, 60px) * 2.4) at var(--sx, 50%) var(--sy, 50%), transparent 45%, rgba(14, 6, 22, .28) 100%); }
+.lesson.is-out .lesson__dim { opacity: 0; transition-duration: .18s; }
+.lesson__ring {
+  position: absolute;
+  left: var(--sx, 50%);
+  top: var(--sy, 50%);
+  width: calc(var(--srx, 60px) * 2);
+  height: calc(var(--sry, 60px) * 2);
+  translate: -50% -50%;
+  border-radius: 999px;
+  border: 3px solid var(--gold);
+  box-shadow: 0 0 0 4px rgba(255, 214, 107, .25), 0 0 26px rgba(255, 214, 107, .55);
+  animation: lessonRing 1.3s ease-in-out infinite;
+}
+.lesson[data-tone="danger"] .lesson__ring { border-color: #ff8a7a; box-shadow: 0 0 0 4px rgba(255, 107, 107, .25), 0 0 26px rgba(255, 107, 107, .55); }
+.lesson[data-tone="power"] .lesson__ring { border-color: var(--ice); box-shadow: 0 0 0 4px rgba(159, 227, 255, .25), 0 0 26px rgba(159, 227, 255, .55); }
+@keyframes lessonRing {
+  0%, 100% { scale: 1; opacity: 1; }
+  50% { scale: 1.1; opacity: .75; }
+}
+
+/* the speech bubble */
+.lesson__card {
+  position: absolute;
+  width: min(calc(100vw - 24px), 384px);
+  padding: 12px;
+  border-radius: 22px;
+  background: var(--card);
+  box-shadow: 0 6px 0 rgba(120, 60, 20, .3), 0 18px 40px rgba(0, 0, 0, .45);
+  transform-origin: var(--tail, 50%) 0;
+  opacity: 0;
+}
+.lesson__card[data-side="above"] { transform-origin: var(--tail, 50%) 100%; }
+.lesson.is-in .lesson__card { animation: lessonIn .42s cubic-bezier(.2, 1.45, .4, 1) forwards; }
+.lesson.is-out .lesson__card { animation: lessonOut .18s ease-in forwards; }
+@keyframes lessonIn {
+  from { opacity: 0; scale: .55; }
+  to { opacity: 1; scale: 1; }
+}
+@keyframes lessonOut {
+  from { opacity: 1; scale: 1; }
+  to { opacity: 0; scale: .85; }
+}
+/* the tail points at the new thing */
+.lesson__card::before {
+  content: "";
+  position: absolute;
+  left: var(--tail, 50%);
+  top: -9px;
+  width: 20px;
+  height: 20px;
+  translate: -50% 0;
+  rotate: 45deg;
+  border-radius: 4px;
+  background: var(--card);
+}
+.lesson__card[data-side="above"]::before { top: auto; bottom: -9px; }
+.lesson__card[data-side="free"]::before { display: none; }
+.lesson__card[data-side="right"]::before, .lesson__card[data-side="left"]::before { top: var(--tail-y, 50%); translate: 0 -50%; }
+.lesson__card[data-side="right"]::before { left: -9px; }
+.lesson__card[data-side="left"]::before { left: auto; right: -9px; }
+.lesson__card[data-side="right"] { transform-origin: 0 var(--tail-y, 50%); }
+.lesson__card[data-side="left"] { transform-origin: 100% var(--tail-y, 50%); }
+
+/* your cat, saying it */
+.lesson__cat {
+  position: absolute;
+  left: -4px;
+  top: -26px;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, #ffe9c4, #ffc98a);
+  border: 3px solid var(--card);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, .3);
+  overflow: hidden;
+  font-size: 30px;
+}
+.lesson__cat img { width: 128%; height: auto; margin-top: 18%; }
+.lesson.is-in .lesson__cat img { animation: lessonTalk .16s ease-in-out .12s 6 alternate; }
+@keyframes lessonTalk {
+  from { translate: 0 0; rotate: 0deg; }
+  to { translate: 0 -3px; rotate: -3deg; }
+}
+.lesson__say {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  margin: 0 0 10px 54px;
+  font: 700 clamp(16px, 4.6vw, 19px)/1.15 var(--font-display);
+}
+.lesson__words span { display: inline-block; }
+.lesson.is-in .lesson__words span { opacity: 0; animation: lessonWord .22s ease-out forwards; animation-delay: calc(.12s + var(--i) * .07s); }
+@keyframes lessonWord {
+  from { opacity: 0; translate: 0 6px; }
+  to { opacity: 1; translate: 0 0; }
+}
+.lesson__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #f1e3d2;
+  overflow: hidden;
+}
+.lesson__icon img { width: 42px; height: 42px; }
+.lesson__icon--combo { background: var(--gold); font: 800 14px var(--font-display); color: #5a2a00; }
+.lesson__icon--timer i { width: 22px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--ok) 60%, rgba(0, 0, 0, .15) 60%); }
+.lesson__icon--hole i { width: 24px; height: 10px; margin-top: 8px; border-radius: 50%; background: #3a2418; box-shadow: 0 -5px 0 2px #8a5a3a; }
+.lesson[data-tone="danger"] .lesson__icon { background: #ffd9cf; }
+.lesson[data-tone="gold"] .lesson__icon { background: #ffeeb0; }
+.lesson[data-tone="power"] .lesson__icon { background: #dff3ff; }
+.lesson[data-tone="gold"] .lesson__icon--combo { background: var(--gold); }
+
+.lesson__rows { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.lesson__row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 6px 8px;
+  border-radius: 16px;
+}
+.lesson__row.is-do { background: #e3f5e6; box-shadow: inset 0 0 0 2px #a9dfb6; }
+.lesson__row.is-dont { background: #fde6e3; box-shadow: inset 0 0 0 2px #f4b0a9; }
+.lesson.is-in .lesson__row { opacity: 0; animation: lessonRow .3s ease-out forwards; }
+.lesson.is-in .lesson__row.is-do { animation-delay: .16s; }
+.lesson.is-in .lesson__row.is-dont { animation-delay: .3s; }
+@keyframes lessonRow {
+  from { opacity: 0; translate: 0 10px; }
+  to { opacity: 1; translate: 0 0; }
+}
+.lesson__text { margin: 0 2px; font: 600 12.5px/1.28 var(--font); }
+.lesson__text b {
+  display: inline-block;
+  margin-right: 2px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font: 700 10.5px/1.5 var(--font-display);
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: #fff;
+  vertical-align: 1px;
+}
+.lesson__row.is-do .lesson__text b { background: var(--do); }
+.lesson__row.is-dont .lesson__text b { background: var(--dont); }
+
+.lesson__ok {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 11px 16px;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  font: 700 17px var(--font-display);
+  color: #3a1f10;
+  background: var(--accent);
+  box-shadow: 0 4px 0 rgba(120, 60, 20, .35);
+  cursor: pointer;
+  opacity: .6;
+  transition: opacity .2s ease, translate .1s ease;
+}
+.lesson.is-ready .lesson__ok { opacity: 1; }
+.lesson__ok:active { translate: 0 2px; box-shadow: 0 2px 0 rgba(120, 60, 20, .35); }
+.lesson__ok:focus-visible { outline: 3px solid var(--card-ink); outline-offset: 2px; }
+/* fills up while the lesson can't be closed yet */
+.lesson__ok::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 4px;
+  background: rgba(58, 31, 16, .35);
+  transform-origin: left;
+  scale: 0 1;
+}
+.lesson.is-in .lesson__ok::after { animation: lessonRead .7s linear forwards; }
+.lesson.is-ready .lesson__ok::after { opacity: 0; transition: opacity .2s ease; }
+@keyframes lessonRead { to { scale: 1 1; } }
+.lesson__foot { margin: 8px 0 0; text-align: center; font: 600 12px var(--font); color: #7a5a6a; }
+
+/* ---- the little examples ---- */
+.demo {
+  --T: 2.6s;
+  position: relative;
+  height: 84px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 100%, #7fc865, #4f8f3f);
+}
+.demo--hop, .demo--mound { --T: 3.2s; }
+.demo--comboUp { --T: 2.85s; }
+.demo__pit { position: absolute; bottom: 10px; left: 50%; width: 60px; height: 74px; translate: -50% 0; }
+.demo--hop .demo__pit, .demo--beside .demo__pit { width: 50px; }
+.demo__pit.is-a { left: 28%; }
+.demo__pit.is-b { left: 72%; }
+.demo__hole {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 0;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(60% 70% at 50% 60%, #140a12, #3a2418 80%);
+  box-shadow: 0 2px 0 #8a5a3a;
+}
+/* the critter shows only above the hole's middle, as if it came out of it */
+.demo__critter { position: absolute; left: -10px; right: -10px; top: -14px; bottom: 9px; overflow: hidden; }
+.demo__critter img, .demo__blob {
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  width: 66px;
+  height: 66px;
+  margin-left: -33px;
+  animation: dRise var(--T) ease-out infinite;
+}
+.demo--hop .demo__critter img, .demo--beside .demo__critter img { width: 56px; height: 56px; margin-left: -28px; }
+.demo__blob { border-radius: 50% 50% 40% 40%; background: #b9a7a0; width: 40px; height: 44px; margin-left: -20px; }
+.demo__paw {
+  position: absolute;
+  left: 50%;
+  top: -8px;
+  width: 54px;
+  margin-left: -27px;
+  font-size: 34px;
+  line-height: 1;
+  text-align: center;
+  opacity: 0;
+  animation: dPaw var(--T) cubic-bezier(.4, 0, .3, 1) infinite;
+  z-index: 2;
+}
+.demo__paw img {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 4px 3px rgba(0, 0, 0, .35));
+  -webkit-mask-image: linear-gradient(to bottom, transparent 4%, #000 36%);
+  mask-image: linear-gradient(to bottom, transparent 4%, #000 36%);
+}
+.demo--hop .demo__paw, .demo--beside .demo__paw { left: 72%; }
+.demo__fx {
+  position: absolute;
+  left: 50%;
+  top: 22px;
+  z-index: 3;
+  padding: 1px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font: 800 14px var(--font-display);
+  color: #fff;
+  background: var(--do);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, .25);
+  opacity: 0;
+  animation: dFx var(--T) ease-out infinite;
+}
+.demo--hop .demo__fx, .demo--beside .demo__fx { left: 72%; }
+.demo--ouch .demo__fx, .demo--whiff .demo__fx, .demo--escape .demo__fx, .demo--timerOut .demo__fx, .demo--comboBreak .demo__fx { background: var(--dont); }
+.demo--moundTap .demo__fx { background: #8a7a86; }
+.demo__mark {
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font: 800 13px/1 var(--font);
+  color: #fff;
+  opacity: 0;
+  animation: dMark var(--T) ease-out infinite;
+}
+.demo__mark.is-do { background: var(--do); }
+.demo__mark.is-dont { background: var(--dont); }
+
+/* what each example does */
+.demo--catch .demo__critter img, .demo--timerUp .demo__critter img, .demo--beside .is-b .demo__critter img { animation-name: dCaught; }
+.demo--ouch .demo__critter img { animation-name: dOuch; }
+.demo--ouch .demo__paw { animation-name: dPawOuch; }
+.demo--escape .demo__critter img, .demo--wait .demo__critter img, .demo--comboBreak .demo__critter img { animation-name: dEscape; }
+.demo__paw.is-waiting { animation-name: dPawWait; }
+/* things that happen when the critter leaves land later in the loop */
+.demo--escape .demo__fx, .demo--escape .demo__mark,
+.demo--wait .demo__fx, .demo--wait .demo__mark,
+.demo--comboBreak .demo__fx, .demo--comboBreak .demo__mark { animation-delay: calc(var(--T) * -.76); }
+/* the mouse of the day: out of one hole, into the next, caught there */
+.demo--hop .is-a .demo__critter img { animation-name: dHopOut; }
+.demo--hop .is-b .demo__critter img { animation-name: dCaught; animation-delay: calc(var(--T) * -.66); }
+.demo--hop .demo__paw, .demo--hop .demo__fx, .demo--hop .demo__mark { animation-delay: calc(var(--T) * -.66); }
+/* a mound wiggles, opens, and a mouse comes out of it */
+.demo__mound {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 2px;
+  height: 26px;
+  border-radius: 50% 50% 40% 40% / 80% 80% 30% 30%;
+  background: radial-gradient(70% 90% at 45% 30%, #b07a4e, #7a4c2c);
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .2);
+  transform-origin: 50% 100%;
+  animation: dMound var(--T) ease-in-out infinite;
+  z-index: 1;
+}
+.demo--moundTap .demo__mound { animation-name: dMoundWiggle; }
+.demo--mound .demo__critter img { animation-name: dCaught; animation-delay: calc(var(--T) * -.62); }
+.demo--mound .demo__paw, .demo--mound .demo__fx, .demo--mound .demo__mark { animation-delay: calc(var(--T) * -.62); }
+/* the time bar */
+.demo__bar { position: absolute; left: 10px; right: 36px; top: 9px; height: 8px; border-radius: 4px; background: rgba(0, 0, 0, .3); overflow: hidden; z-index: 1; }
+.demo__bar i { display: block; height: 100%; border-radius: inherit; background: var(--ok); transform-origin: left; animation: dBarUp var(--T) linear infinite; }
+.demo--timerOut .demo__bar i { animation-name: dBarOut; }
+.demo--timerOut .demo__fx, .demo--timerOut .demo__mark { animation-delay: calc(var(--T) * -.8); }
+.demo--timerOut .demo__fx { top: 34px; }
+/* combos: three quick catches, the counter going up */
+.demo--comboUp .demo__critter img, .demo--comboUp .demo__paw { animation-duration: calc(var(--T) / 3); }
+.demo--comboUp .demo__critter img { animation-name: dCaught; }
+.demo__combo { position: absolute; left: 8px; top: 6px; width: 36px; height: 24px; z-index: 3; }
+.demo__combo b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  font: 800 14px var(--font-display);
+  color: #5a2a00;
+  background: var(--gold);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, .25);
+  opacity: 0;
+  animation: dThird var(--T) ease-out infinite;
+}
+.demo__combo b:nth-child(1) { animation-delay: calc(var(--T) * -.867); }
+.demo__combo b:nth-child(2) { animation-delay: calc(var(--T) * -.533); }
+.demo__combo b:nth-child(3) { animation-delay: calc(var(--T) * -.2); }
+.demo__combo.is-break b:nth-child(1) { animation: dHalfA var(--T) linear infinite; }
+.demo__combo.is-break b:nth-child(2) { animation: dHalfB var(--T) ease-out infinite; color: #fff; background: var(--dont); }
+
+@keyframes dRise {
+  0% { transform: translateY(100%); }
+  12%, 100% { transform: translateY(0); }
+}
+@keyframes dCaught {
+  0% { transform: translateY(100%); opacity: 1; }
+  12%, 40% { transform: translateY(0) scale(1); opacity: 1; }
+  47% { transform: translateY(-6%) scale(.35); opacity: 0; }
+  99% { transform: translateY(100%) scale(1); opacity: 0; }
+  100% { transform: translateY(100%); opacity: 1; }
+}
+@keyframes dEscape {
+  0% { transform: translateY(100%); }
+  12%, 52% { transform: translateY(0); }
+  64%, 100% { transform: translateY(105%); }
+}
+@keyframes dOuch {
+  0% { transform: translateY(100%); }
+  12%, 40% { transform: translateY(0) rotate(0); }
+  43% { transform: translateY(0) rotate(-7deg) scale(1.06); }
+  47% { transform: translateY(0) rotate(6deg); }
+  51%, 100% { transform: translateY(0) rotate(0); }
+}
+@keyframes dHopOut {
+  0% { transform: translateY(100%); }
+  8%, 26% { transform: translateY(0); }
+  31% { transform: translateY(-12%) translateX(10%); }
+  36%, 100% { transform: translateY(105%); }
+}
+@keyframes dPaw {
+  0%, 14% { transform: translateY(-70%); opacity: 0; }
+  24% { transform: translateY(-36%); opacity: 1; }
+  33% { transform: translateY(-42%); }
+  40% { transform: translateY(0) scale(1.06, .94); }
+  52% { transform: translateY(-34%); opacity: 1; }
+  80% { transform: translateY(-40%); opacity: 1; }
+  90%, 100% { transform: translateY(-60%); opacity: 0; }
+}
+@keyframes dPawOuch {
+  0%, 14% { transform: translateY(-70%); opacity: 0; }
+  24% { transform: translateY(-36%); opacity: 1; }
+  33% { transform: translateY(-42%); }
+  40% { transform: translateY(0) scale(1.06, .94); }
+  45% { transform: translateY(-48%) rotate(-12deg); }
+  50% { transform: translateY(-46%) rotate(10deg); }
+  55% { transform: translateY(-48%) rotate(-8deg); }
+  60% { transform: translateY(-46%) rotate(6deg); }
+  66%, 80% { transform: translateY(-46%) rotate(0); opacity: 1; }
+  90%, 100% { transform: translateY(-60%); opacity: 0; }
+}
+@keyframes dPawWait {
+  0%, 14% { transform: translateY(-70%); opacity: 0; }
+  24% { transform: translateY(-46%); opacity: .95; }
+  36% { transform: translateY(-50%); }
+  48% { transform: translateY(-46%); }
+  60% { transform: translateY(-50%); }
+  80% { transform: translateY(-46%); opacity: .95; }
+  90%, 100% { transform: translateY(-60%); opacity: 0; }
+}
+@keyframes dFx {
+  0%, 38% { opacity: 0; transform: translate(-50%, 6px) scale(.6); }
+  44% { opacity: 1; transform: translate(-50%, -4px) scale(1.12); }
+  70% { opacity: 1; transform: translate(-50%, -12px) scale(1); }
+  80%, 100% { opacity: 0; transform: translate(-50%, -14px) scale(1); }
+}
+@keyframes dMark {
+  0%, 42% { opacity: 0; scale: .4; }
+  48% { opacity: 1; scale: 1.25; }
+  54%, 84% { opacity: 1; scale: 1; }
+  92%, 100% { opacity: 0; scale: 1; }
+}
+@keyframes dMound {
+  0% { opacity: 1; transform: rotate(0) scale(1); }
+  6% { transform: rotate(-5deg); }
+  12% { transform: rotate(5deg); }
+  18% { transform: rotate(-5deg); }
+  24% { transform: rotate(4deg) scale(1.05); }
+  30% { opacity: 1; transform: rotate(0) scale(1.15, .9); }
+  36% { opacity: 0; transform: scale(1.5, .5); }
+  92% { opacity: 0; transform: scale(.6); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes dMoundWiggle {
+  0%, 100% { transform: rotate(0); }
+  10% { transform: rotate(-5deg); }
+  20% { transform: rotate(5deg); }
+  30% { transform: rotate(-4deg); }
+  40% { transform: rotate(0) scale(1.05, .92); }
+  60% { transform: rotate(3deg); }
+  70% { transform: rotate(-3deg); }
+}
+@keyframes dBarUp {
+  0% { transform: scaleX(.72); }
+  40% { transform: scaleX(.42); }
+  45% { transform: scaleX(.82); background: #c8ffbe; }
+  52% { background: var(--ok); }
+  100% { transform: scaleX(.72); }
+}
+@keyframes dBarOut {
+  0% { transform: scaleX(.55); background: var(--warn); }
+  35% { background: var(--danger); }
+  62%, 92% { transform: scaleX(0); background: var(--danger); }
+  100% { transform: scaleX(.55); background: var(--warn); }
+}
+@keyframes dThird {
+  0% { opacity: 1; scale: 1.3; }
+  10% { scale: 1; }
+  32% { opacity: 1; }
+  33.3%, 100% { opacity: 0; }
+}
+@keyframes dHalfA {
+  0%, 60% { opacity: 1; }
+  61%, 100% { opacity: 0; }
+}
+@keyframes dHalfB {
+  0%, 60% { opacity: 0; scale: 1; }
+  63% { opacity: 1; scale: 1.35; rotate: -8deg; }
+  68% { rotate: 8deg; scale: 1; }
+  73%, 92% { opacity: 1; rotate: 0deg; }
+  100% { opacity: 0; }
+}
+
+/* while a lesson holds the round, the HUD holds too */
+.field[data-lesson="1"] .combo__bar span { animation-play-state: paused !important; }
+/* new players get the lesson instead of the "Catch the mouse!" pill */
+.start-hint.is-lesson .start-hint__text { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lesson *, .lesson *::after { animation: none !important; }
+  .lesson.is-in .lesson__card, .lesson.is-in .lesson__row, .lesson.is-in .lesson__words span { opacity: 1; }
+  .lesson.is-out .lesson__card { opacity: 0; }
+  .demo__paw { opacity: 1; transform: translateY(-40%); }
+  .demo__paw.is-waiting { transform: translateY(-46%); }
+  .demo__fx { opacity: 1; transform: translate(-50%, -6px); }
+  .demo__mark { opacity: 1; }
+  .demo__combo b:last-child { opacity: 1; }
+  .demo--mound .demo__mound { opacity: 0; }
+}
+@media (min-width: 1024px) and (min-height: 600px) {
+  .lesson__card { width: 440px; padding: 14px; }
+  .lesson__say { font-size: 21px; }
+  .lesson__text { font-size: 14px; }
+  .demo { height: 100px; }
+}

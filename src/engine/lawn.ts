@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { loadArt, glowTexture, starTexture, heartTexture, shadowTexture, grassTexture, groundColor } from "./art";
 import {
   toon, buildCat, setCatFace, setLids, setEar, faceLids, faceEars, buildMouse, buildPorcupine, buildPaw, buildCoin, buildSnake, buildLizard, fadeable, disposeClones,
-  fancyThumb, catThumb, lizardThumb, pawThumb, wallTexture, PIT_DEPTH, SNAKE_SEGMENTS, type CatModel, type CatFace
+  fancyThumb, catThumb, lizardThumb, pawThumb, critterThumb, wallTexture, PIT_DEPTH, SNAKE_SEGMENTS, type CatModel, type CatFace
 } from "./models";
 import type { SkinId } from "../shop";
 
@@ -242,6 +242,8 @@ export class Lawn {
   private quality = 0;
   // while a menu covers the lawn it only needs to breathe, not run at full frame rate
   private calm = false;
+  // the round is stopped (a tutorial lesson): telegraphs and sore paws wait instead of running out
+  private heldAt = 0;
   private lastDraw = 0;
   private slowFrames = 0;
   private sampledFrames = 0;
@@ -335,6 +337,11 @@ export class Lawn {
   /** A cat's paw, toe beans out, in that cat's coat (data URL): the tap-here pointer. */
   pawThumbnail(skin: SkinId): string {
     return this.built ? pawThumb(skin, this.renderer) : "";
+  }
+
+  /** A critter or a power-up coin as it shows in its hole (data URL), for the tutorial. */
+  critterThumbnail(kind: "mouse" | "porcupine" | "snake" | "auto" | "fulltime" | "freeze"): string {
+    return this.built ? critterThumb(kind, this.renderer) : "";
   }
 
   /** A portrait of the yellow lizard (data URL). */
@@ -623,6 +630,40 @@ export class Lawn {
     c.lickUntil = now + ms;
     window.clearTimeout(c.moodTimer);
     c.moodTimer = window.setTimeout(() => this.setCatMood(c, "idle"), ms);
+  }
+
+  /**
+   * The round stops (held) or goes on. While held, a wiggling mound and a sore paw stay exactly as
+   * they were, so they still have the same time left when the round carries on.
+   */
+  hold(held: boolean): void {
+    const now = performance.now();
+    if (held) {
+      if (this.heldAt) return;
+      this.heldAt = now;
+      for (const c of this.cats) if (c.lickUntil > now) window.clearTimeout(c.moodTimer);
+      return;
+    }
+    if (!this.heldAt) return;
+    this.keepHeld(now);
+    this.heldAt = 0;
+    for (const c of this.cats) {
+      if (c.lickUntil > now) c.moodTimer = window.setTimeout(() => this.setCatMood(c, "idle"), c.lickUntil - now);
+    }
+  }
+
+  private keepHeld(now: number): void {
+    const d = now - this.heldAt;
+    if (d <= 0) return;
+    for (const h of this.holes) if (h.telegraphUntil > this.heldAt) h.telegraphUntil += d;
+    for (const c of this.cats) {
+      if (c.lickUntil > this.heldAt) {
+        c.lickUntil += d;
+        c.lickFrom += d;
+        window.clearTimeout(c.moodTimer);
+      }
+    }
+    this.heldAt = now;
   }
 
   isLicking(slot: 1 | 2): boolean {
@@ -1529,6 +1570,7 @@ uniform vec4 uHits[4];
   private frame = (now: number): void => {
     this.raf = 0;
     if (this.disposed) return;
+    if (this.heldAt) this.keepHeld(now);
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
     // freeze-frame: hold the last picture for a beat on a big hit

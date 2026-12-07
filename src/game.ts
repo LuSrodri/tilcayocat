@@ -143,6 +143,10 @@ export class Game {
   private fancyCaught: number[] = [];
   private waitingHole = -1;
   private forgiveUntil = 0;
+  // the tutorial stops the round while it explains something new (0 = not paused)
+  private pausedAt = 0;
+  // when the mouse of the day called out by a catch comes up (0 = none due)
+  private fancyAt = 0;
 
   constructor(private readonly lawn: Lawn, private readonly cb: GameCallbacks, private readonly opts: GameOptions = { lizard: () => false, dailyDone: () => false }) {
     this.best = readBest();
@@ -163,6 +167,52 @@ export class Game {
 
   get isRunning(): boolean {
     return this.running;
+  }
+
+  get isPaused(): boolean {
+    return this.pausedAt > 0;
+  }
+
+  /**
+   * Stop the round in its tracks (the tutorial explaining something new): no clock, no spawns, no
+   * taps. Nothing about the round changes: resume() picks up exactly where it stopped.
+   */
+  pause(): void {
+    if (!this.running || this.pausedAt) return;
+    this.pausedAt = performance.now();
+    cancelAnimationFrame(this.raf);
+  }
+
+  /** Carry on after pause(): every timer moves on by exactly the time spent paused. */
+  resume(): void {
+    if (!this.pausedAt) return;
+    const now = performance.now();
+    const gap = now - this.pausedAt;
+    this.pausedAt = 0;
+    if (!this.running) return;
+    this.deadline += gap;
+    this.nextSpawnAt += gap;
+    this.nextFoeAt += gap;
+    this.nextSnakeAt += gap;
+    this.nextPowerAt += gap;
+    this.nextLizardAt += gap;
+    this.readyUntil += gap;
+    this.forgiveUntil += gap;
+    if (this.fancyAt) this.fancyAt += gap;
+    if (this.lastCatchAt) this.lastCatchAt += gap;
+    if (this.powerUntil) this.powerUntil += gap;
+    if (this.stunUntil) this.stunUntil += gap;
+    for (const h of this.holes) {
+      h.busyUntil += gap;
+      if (!h.up) continue;
+      h.upAt += gap;
+      h.hideAt += gap;
+      h.autoAt += gap;
+      h.nextBiteAt += gap;
+    }
+    this.lastFrame = now;
+    cancelAnimationFrame(this.raf);
+    this.raf = requestAnimationFrame(this.tick);
   }
 
   /**
@@ -215,6 +265,8 @@ export class Game {
 
   private reset(): void {
     this.waitingHole = -1;
+    this.pausedAt = 0;
+    this.fancyAt = 0;
     this.score = 0;
     this.points = 0;
     this.elapsed = 0;
@@ -292,7 +344,7 @@ export class Game {
   }
 
   private tick = (now: number): void => {
-    if (!this.running) return;
+    if (!this.running || this.pausedAt) return;
     const dt = now - this.lastFrame;
     this.lastFrame = now;
 
@@ -316,6 +368,8 @@ export class Game {
     if (!frozen) {
       this.elapsed += dt;
       this.growLawn();
+      // a new hole's lesson can stop the round right here: nothing else happens this frame
+      if (this.pausedAt) return;
       const second = Math.floor(this.elapsed / 1000);
       if (second !== this.lastSecond) {
         this.lastSecond = second;
@@ -335,6 +389,13 @@ export class Game {
     }
 
     if (!frozen) this.updateHoles(now);
+    if (this.pausedAt) return;
+
+    // the mouse of the day called out by a catch
+    if (this.fancyAt && now >= this.fancyAt) {
+      this.fancyAt = 0;
+      if (this.wantsFancy() && !this.holes.some((h) => h.up && h.what === "fancy")) this.spawn(now, "fancy", dailyVariant());
+    }
 
     if (!frozen && now >= this.nextSpawnAt) {
       const upMice = this.holes.filter((h) => h.up && h.what === "mouse").length;
@@ -367,6 +428,7 @@ export class Game {
       this.nextPowerAt = now + 30000 + Math.random() * 20000;
     }
 
+    if (this.pausedAt) return;
     this.raf = requestAnimationFrame(this.tick);
   };
 
@@ -502,7 +564,7 @@ export class Game {
   }
 
   private tap(i: number): void {
-    if (!this.running) return;
+    if (!this.running || this.pausedAt) return;
     sfx.unlock();
     const now = performance.now();
     if (now < this.readyUntil) return;
@@ -596,9 +658,7 @@ export class Game {
       // until the Daily Challenge is done
       if (this.plainSinceFancy >= FANCY_EVERY && !this.holes.some((h) => h.up && h.what === "fancy")) {
         this.plainSinceFancy = 0;
-        window.setTimeout(() => {
-          if (this.running && this.wantsFancy()) this.spawn(performance.now(), "fancy", dailyVariant());
-        }, 350);
+        this.fancyAt = now + 350;
       }
     }
     this.cb.onScore(this.score, Math.max(this.best, this.score), this.points);

@@ -1649,6 +1649,47 @@ export function lizardThumb(renderer: THREE.WebGLRenderer): string {
   }, [0, 0.8, 2.0], [0, 0.45, 0]);
 }
 
+/** A critter as it looks poking out of its hole, for the tutorial's little examples. */
+export function critterThumb(kind: "mouse" | "porcupine" | "snake" | "auto" | "fulltime" | "freeze", renderer: THREE.WebGLRenderer): string {
+  if (kind === "mouse") {
+    return portrait("t-mouse", renderer, () => {
+      const m = buildMouse(null);
+      m.rotation.y = -0.35;
+      return m;
+    }, [0, 0.95, 1.9], [0, 0.6, 0]);
+  }
+  if (kind === "porcupine") {
+    return portrait("t-porcupine", renderer, () => {
+      const p = buildPorcupine();
+      p.rotation.y = -0.3;
+      return p;
+    }, [0, 1.0, 2.2], [0, 0.55, 0]);
+  }
+  if (kind === "snake") {
+    return portrait("t-snake", renderer, () => {
+      const s = buildSnake();
+      const { segs, head } = s.userData as { segs: THREE.Object3D[]; head: THREE.Object3D };
+      // the same rising S the lawn draws, frozen mid-sway
+      let top = new THREE.Vector3();
+      segs.forEach((seg, i) => {
+        const k = i / (segs.length - 1);
+        const wave = 1.2 - i * 0.55;
+        const amp = 0.04 + 0.07 * k;
+        top = new THREE.Vector3(Math.sin(wave) * amp, i * 0.075 - 0.45, Math.cos(wave * 0.8) * amp * 0.5);
+        seg.position.copy(top);
+      });
+      head.position.set(top.x, top.y + 0.13, top.z + 0.03);
+      head.rotation.set(0, -0.25, 0.1);
+      return s;
+    }, [0, 0.55, 2.3], [0, 0.32, 0]);
+  }
+  return portrait(`t-${kind}`, renderer, () => {
+    const c = buildCoin(kind);
+    c.rotation.y = -0.25;
+    return c;
+  }, [0, 0.5, 1.35], [0, 0.42, 0]);
+}
+
 function portrait(key: string, renderer: THREE.WebGLRenderer, build: () => THREE.Object3D, eye: [number, number, number], at: [number, number, number]): string {
   const hit = thumbs.get(key);
   if (hit) return hit;

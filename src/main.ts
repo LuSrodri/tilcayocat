@@ -1,4 +1,5 @@
 import "./style.css";
+import "./lessons.css";
 import { Game, CATCH_WINDOW_MS, COMBO_WINDOW_MS, POWER_LABEL, DAILY_GOAL, HOLE_TIMES, FULL_LAWN_MS, GUARD_MS, type RoundStats } from "./game";
 import { Lawn, webgl2Available, deviceQuality } from "./engine/lawn";
 import { sfx, music, volume } from "./sound";
@@ -14,7 +15,7 @@ import { fancyKind, albumHas, albumSize, FANCY_COUNT } from "./fancy";
 import { guard, isGuarded } from "./guard";
 import { FpsMeter, track } from "./analytics";
 import { TapeRecorder, highlights, clipSupported, clock, type Moment, type Tape } from "./tape";
-import { Tips, type TipId } from "./tips";
+import { Tips, type TipId, type ArtKind } from "./tips";
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -42,6 +43,7 @@ const hudDaily = $("hudDaily");
 const comboEl = $("combo");
 const comboNum = $("comboNum");
 const comboFill = $("comboFill");
+const startHint = $("startHint");
 const today = dailyVariant();
 
 const beat = challengeTarget();
@@ -57,6 +59,9 @@ let armedAt = 0;
 let inputCount = 0;
 const fps = new FpsMeter();
 let comboTimer = 0;
+let comboHideAt = 0;
+let lickTimer = 0;
+let lickEndsAt = 0;
 let dailyDoneThisRound = false;
 // streamer moments: the catch window just before each catch, quick catches in a row
 let lastRemaining = CATCH_WINDOW_MS;
@@ -92,7 +97,62 @@ const lawn = new Lawn({
 // the round goes on tape (for clips), and the tutorial watches what comes out of the holes
 const tapeRec = new TapeRecorder();
 tapeRec.attach(lawn);
-const tips = new Tips(field);
+// (the game is made further down; the tutorial only reaches it once a round is running)
+let game: Game;
+const tips = new Tips(field, {
+  art(kind: ArtKind): string {
+    const skin = currentSkin();
+    if (kind === "paw") return lawn.pawThumbnail(skin);
+    if (kind === "cat") return lawn.catThumbnail(skin);
+    if (kind === "fancy") return lawn.thumbnail(today);
+    if (kind === "lizard") return lawn.lizardThumbnail();
+    return lawn.critterThumbnail(kind);
+  },
+  // the round (and its tape, so clips never show the pause) stops while a lesson is up
+  pause() {
+    window.clearTimeout(settleTimer);
+    if (!lessonPausedAt) lessonPausedAt = performance.now();
+    game.pause();
+    tapeRec.pause();
+    lawn.hold(true);
+    field.dataset.lesson = "1";
+    // the HUD's own timers wait too: the combo counter (its bar is paused in CSS) and the sore paw
+    window.clearTimeout(comboTimer);
+    window.clearTimeout(lickTimer);
+  },
+  resume(now) {
+    window.clearTimeout(settleTimer);
+    // after a lesson, a breath (still paused) before the lawn moves again
+    if (!now) {
+      settleTimer = window.setTimeout(() => carryOn(), LESSON_SETTLE_MS);
+      return;
+    }
+    carryOn();
+  }
+});
+const LESSON_SETTLE_MS = 450;
+let lessonPausedAt = 0;
+let settleTimer = 0;
+function carryOn(): void {
+  if (!lessonPausedAt) return;
+  const gap = performance.now() - lessonPausedAt;
+  lessonPausedAt = 0;
+  field.dataset.lesson = "";
+  lawn.hold(false);
+  tapeRec.resume();
+  game.resume();
+  if (!roundLive) return;
+  // every real-time timer of the HUD moves on by the time spent paused
+  lastCatchAt += gap;
+  if (comboEl.classList.contains("is-on")) {
+    comboHideAt += gap;
+    comboTimer = window.setTimeout(() => renderCombo(0), Math.max(0, comboHideAt - performance.now()));
+  }
+  if (field.dataset.lick) {
+    lickEndsAt += gap;
+    lickTimer = window.setTimeout(() => (field.dataset.lick = ""), Math.max(0, lickEndsAt - performance.now()));
+  }
+}
 const CRITTER_TIPS: Partial<Record<string, TipId>> = {
   porcupine: "porcupine", snake: "snake", fancy: "fancy", lizard: "lizard", auto: "auto", fulltime: "fulltime", freeze: "freeze"
 };
@@ -148,7 +208,7 @@ const holesOpen = $("holesOpen");
 const roundBar = $("roundBar");
 const ticks = [...$("roundTicks").children] as HTMLElement[];
 
-const game = new Game(lawn, {
+game = new Game(lawn, {
   onScore(score) {
     scoreEl.textContent = String(score);
     scoreEl.classList.remove("is-bump");
@@ -186,7 +246,12 @@ const game = new Game(lawn, {
     const heat = combo >= 20 ? 3 : combo >= 10 ? 2 : combo >= 5 ? 1 : 0;
     lawn.setHeat(heat);
     field.dataset.heat = String(heat);
-    if (combo === 3) tips.show("combo", comboEl);
+    if (combo === 3 && !tips.has("combo")) {
+      // a beat later, so the counter has popped in before the lawn stops
+      window.setTimeout(() => {
+        if (roundLive && comboEl.classList.contains("is-on")) tips.show("combo", comboEl);
+      }, 250);
+    }
     const call = COMBO_CALLS[combo] ?? (combo > 30 && combo % 10 === 0 ? `×${combo} LEGENDARY!` : "");
     if (call) {
       toast(call, "combo");
@@ -249,7 +314,9 @@ const game = new Game(lawn, {
   onLick(ms, cause) {
     toast(cause === "snake" ? "Chomp! Lick lick…" : "Ouch! Lick lick…", "ouch");
     field.dataset.lick = "1";
-    window.setTimeout(() => (field.dataset.lick = ""), ms);
+    lickEndsAt = performance.now() + ms;
+    window.clearTimeout(lickTimer);
+    lickTimer = window.setTimeout(() => (field.dataset.lick = ""), ms);
   },
   onFancy(variant) {
     // every round of the day adds to the same count
@@ -306,7 +373,13 @@ function onCatch(lizard: boolean): void {
   timerBar.classList.remove("is-gain");
   void timerBar.offsetWidth;
   timerBar.classList.add("is-gain");
-  if (!tips.has("timer")) tips.show("timer", timerBar);
+  tips.learned("start");
+  if (!tips.has("timer")) {
+    // after the catch has landed (and the bar has jumped), the clock gets its lesson
+    window.setTimeout(() => {
+      if (roundLive) tips.show("timer", timerBar);
+    }, 450);
+  }
   if (lizard) tapeRec.moment("lizard", "LIZARD!", 28);
   if (field.dataset.power === "auto") return;
   multiN = now - lastCatchAt <= 650 ? multiN + 1 : 1;
@@ -376,6 +449,7 @@ function renderCombo(combo: number): void {
   void comboFill.offsetWidth;
   comboFill.style.animation = `comboDrain ${COMBO_WINDOW_MS}ms linear forwards`;
   field.dataset.frenzy = combo >= 10 ? "1" : "";
+  comboHideAt = performance.now() + COMBO_WINDOW_MS;
   comboTimer = window.setTimeout(() => renderCombo(0), COMBO_WINDOW_MS);
 }
 
@@ -687,6 +761,10 @@ function play(): void {
   if (!armedAt) requestAnimationFrame(() => pointHandAt(mouseHole));
   armedAt = performance.now();
   $("startHint").hidden = false;
+  // new players: the cat explains the first mouse beside it (the round still waits for the touch)
+  void lawn.ready.then(() => {
+    if (armedAt && !roundLive) startHint.classList.toggle("is-lesson", tips.intro(() => lawn.critterPoint(mouseHole)));
+  });
 }
 
 // Follows the mouse every frame because the lawn refits itself on resize and while it loads.
@@ -720,6 +798,8 @@ function pointHandAt(hole: number): void {
 function beginRound(): void {
   armedAt = 0;
   $("startHint").hidden = true;
+  startHint.classList.remove("is-lesson");
+  tips.endIntro();
   inputCount = 1;
   fps.start();
   roundRank = rankFor(0);

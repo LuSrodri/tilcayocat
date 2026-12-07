@@ -58,6 +58,7 @@ export class TapeRecorder {
   private t0 = 0;
   private on = false;
   private count = 0;
+  private pausedAt = 0;
   private tape: Tape = emptyTape();
   private readonly listeners: Listener[] = [];
 
@@ -106,6 +107,7 @@ export class TapeRecorder {
     this.tape = emptyTape();
     this.tape.skin = skin;
     this.t0 = performance.now();
+    this.pausedAt = 0;
     this.count = 0;
     this.on = true;
   }
@@ -115,7 +117,21 @@ export class TapeRecorder {
   }
 
   now(): number {
-    return performance.now() - this.t0;
+    return (this.pausedAt || performance.now()) - this.t0;
+  }
+
+  /**
+   * The tutorial stopped the round: the tape stops too, so a clip never shows a frozen lawn.
+   * Anything recorded meanwhile lands on the moment the round stopped.
+   */
+  pause(): void {
+    if (!this.pausedAt) this.pausedAt = performance.now();
+  }
+
+  resume(): void {
+    if (!this.pausedAt) return;
+    this.t0 += performance.now() - this.pausedAt;
+    this.pausedAt = 0;
   }
 
   /** The first touch: the round clock starts (and the tune with it). */
